@@ -36,19 +36,31 @@ def index_lines(rules: list[Any]) -> list[str]:
     return [f"{name}: {seen[name]}" if seen[name] else name for name in sorted(seen, key=str.lower)]
 
 
+def filter_lines(lines: list[str], search: str | None, limit: int | None) -> list[str]:
+    """Keep the lines that contain every word of `search` (any case), then at most `limit` of them. No search and no limit keeps all."""
+    words = (search or "").lower().split()
+    kept = [line for line in lines if all(word in line.lower() for word in words)]
+    return kept[:limit] if limit and limit > 0 else kept
+
+
 @mcp.tool()
-def list_rules_compact(ctx: Context | None = None) -> dict:
+def list_rules_compact(search: str | None = None, limit: int | None = None, ctx: Context | None = None) -> dict:
     """
     Purpose:
         The rules of the catalog that are tagged for discovery, as one short line each (name: purpose), to pick the rules a requirement needs. It is a third the size of get_rules_summary and
         carries what picking needs; it has no descriptions and no READMEs. Read-only.
+
+    Arguments (both optional; leave them out for the full list):
+        search: words to look for in a rule's name or purpose; a rule is kept only if it contains every word, in any case (for example "okta mfa"). The whole list is large, so
+            search by the words of the requirement first and widen the search when nothing fits.
+        limit: at most this many rules.
 
     After picking:
         Call find_rule_by_name for each rule you pick: it returns the rule's description, application types, inputs, outputs and README. A rule that is not listed here may still exist (only
         tagged rules are listed): find_rule_by_name also looks at the whole catalog and the tenant.
 
     Returns:
-        count and rules (one `Name: purpose` line per rule), or error.
+        count and rules (one `Name: purpose` line per rule), or error. With a search or limit it also returns totalInCatalog, the size of the whole list.
     """
     try:
         rules = rule.fetch_rules_api(ctx=ctx)
@@ -57,4 +69,7 @@ def list_rules_compact(ctx: Context | None = None) -> dict:
     if not isinstance(rules, list):
         return {"error": f"Could not read the rule catalog: {rules}"}
     lines = index_lines(rules)
-    return {"count": len(lines), "rules": "\n".join(lines)}
+    if not search and not limit:
+        return {"count": len(lines), "rules": "\n".join(lines)}
+    kept = filter_lines(lines, search, limit)
+    return {"count": len(kept), "totalInCatalog": len(lines), "rules": "\n".join(kept)}

@@ -1418,12 +1418,15 @@ MAX_BATCH_LOOKUP = 20
 
 
 @mcp.tool(annotations=utils.tool_annotations("Find Rules By Name", read_only = True))
-async def find_rules_by_name(names: list[str], ctx: Context | None = None) -> dict:
+async def find_rules_by_name(names: list[str], include_readme: bool = True, ctx: Context | None = None) -> dict:
     """
     Looks up SEVERAL rules by exact name in one call (at most 20), each exactly as find_rule_by_name does. Use it to look up every rule you picked at once instead of one call per rule.
 
     Returns rules: {name: the find_rule_by_name result for that name}. A name that is in neither the tenant nor the catalog has success false and where "missing"; where "unchecked" or a
     non-empty lookupFailed means a service could not be read for that rule: look it up again alone.
+
+    include_readme (default true): the README is most of the size of a result (often 4,000 to 16,000 characters per rule). Pass false to look up many candidates cheaply: each rule then
+    has readme null, readmeOmitted true and readmeChars (how long the README is, 0 when it has none). Call find_rule_by_name for the rules you keep to read their README.
     """
     wanted = list(dict.fromkeys(n.strip() for n in names if isinstance(n, str) and n.strip()))
     if not wanted:
@@ -1439,6 +1442,12 @@ async def find_rules_by_name(names: list[str], ctx: Context | None = None) -> di
                 return name, {"success": False, "name": name, "where": "unchecked", "error": str(e)}
 
     found = dict(await asyncio.gather(*(one(n) for n in wanted[:MAX_BATCH_LOOKUP])))
+    if not include_readme:
+        for item in found.values():
+            if isinstance(item, dict) and item.get("success"):
+                item["readmeChars"] = len(item.get("readme") or "")
+                item["readme"] = None
+                item["readmeOmitted"] = True
     result: dict = {"success": True, "rules": found}
     if len(wanted) > MAX_BATCH_LOOKUP:
         result["notLookedUp"] = wanted[MAX_BATCH_LOOKUP:]

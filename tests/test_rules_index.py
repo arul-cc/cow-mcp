@@ -52,3 +52,20 @@ class UnvettedMarker(unittest.TestCase):
             {"name": "NoField", "purpose": "Unknown origin"},
         ])
         self.assertEqual(got, ["GlobalOne: Does another", "LocalOne: Does a thing " + r.LOCAL_MARK, "NoField: Unknown origin"])
+
+
+class FilterLines(unittest.TestCase):
+    LINES = ["FetchOktaUsers: lists Okta users", "OktaMfaCheck: checks MFA enrollment for Okta", "FetchJiraIssues: lists Jira issues"]
+
+    def test_no_search_and_no_limit_keeps_everything(self):
+        self.assertEqual(r.filter_lines(self.LINES, None, None), self.LINES)
+
+    def test_every_word_must_match_in_any_case(self):
+        self.assertEqual(r.filter_lines(self.LINES, "OKTA mfa", None), [self.LINES[1]])
+
+    def test_limit_cuts_the_result(self):
+        self.assertEqual(r.filter_lines(self.LINES, "okta", 1), [self.LINES[0]])
+        self.assertEqual(r.filter_lines(self.LINES, None, 2), self.LINES[:2])
+
+    def test_no_match_is_an_empty_list(self):
+        self.assertEqual(r.filter_lines(self.LINES, "azure", None), [])

@@ -64,3 +64,28 @@ class DescribeApplicationTypes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FindRulesByNameReadmes(unittest.TestCase):
+    def _single(self):
+        async def single(name, ctx=None):
+            if name == "Gone":
+                return {"success": False, "name": name, "where": "missing"}
+            return {"success": True, "name": name, "readme": "x" * 50 if name == "Long" else None}
+
+        return single
+
+    def test_readmes_are_kept_by_default(self):
+        with mock.patch.object(workflow, "find_rule_by_name", self._single()):
+            got = run(workflow.find_rules_by_name(["Long"]))
+        self.assertEqual(got["rules"]["Long"]["readme"], "x" * 50)
+        self.assertNotIn("readmeOmitted", got["rules"]["Long"])
+
+    def test_readmes_can_be_left_out_and_their_length_is_reported(self):
+        with mock.patch.object(workflow, "find_rule_by_name", self._single()):
+            got = run(workflow.find_rules_by_name(["Long", "Short", "Gone"], include_readme=False))
+        self.assertIsNone(got["rules"]["Long"]["readme"])
+        self.assertTrue(got["rules"]["Long"]["readmeOmitted"])
+        self.assertEqual(got["rules"]["Long"]["readmeChars"], 50)
+        self.assertEqual(got["rules"]["Short"]["readmeChars"], 0)
+        self.assertEqual(got["rules"]["Gone"], {"success": False, "name": "Gone", "where": "missing"})
